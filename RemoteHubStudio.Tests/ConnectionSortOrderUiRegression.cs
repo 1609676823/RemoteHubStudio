@@ -29,6 +29,7 @@ internal static class ConnectionSortOrderUiRegression
                 {
                     L.SetLanguage(locale);
                     VerifyEditor();
+                    VerifyCopyPreservesOrderAndSettings();
                 }
             }
             catch (Exception exception) { failure = exception; }
@@ -103,6 +104,30 @@ internal static class ConnectionSortOrderUiRegression
             Require(result.SortOrder == replacement && result.Id == original.Id && original.SortOrder == value,
                 "Editing the order did not preserve the new value and original connection identity.");
         }
+    }
+
+    private static void VerifyCopyPreservesOrderAndSettings()
+    {
+        ConnectionGroup group = new() { Name = "Test" };
+        ConnectionProfile source = Profile("Server", -25, favorite: true);
+        source.GroupId = group.Id;
+        source.PrivateKeyPath = "hidden.ppk";
+        source.Rdp.RedirectDrives = true;
+        source.Options["extra"] = "  keep spaces  ";
+
+        using ConnectionEditorForm edit = new(source, [group], ConnectionEditorMode.Edit);
+        Field<AntdUI.Input>(edit, "_nameInput").Text = "Unsaved";
+        AntdUI.Button button = Field<AntdUI.Button>(edit, "_copyButton");
+        typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(button, [EventArgs.Empty]);
+
+        ConnectionProfile copy = edit.Result ?? throw new InvalidOperationException("Copy did not return a connection.");
+        Require(edit.IsCopy && edit.DialogResult == DialogResult.OK && copy.Id != Guid.Empty && copy.Id != source.Id &&
+                copy.Name == "Servercopy" && source.Name == "Server" && copy.GroupId == group.Id,
+            "Copy must create a new identity in the same group and suffix only the copy's name.");
+        Require(copy.SortOrder == source.SortOrder && copy.IsFavorite && copy.PrivateKeyPath == source.PrivateKeyPath &&
+                copy.Rdp.RedirectDrives && copy.Options["extra"] == source.Options["extra"] &&
+                !ReferenceEquals(copy.Rdp, source.Rdp) && !ReferenceEquals(copy.Options, source.Options),
+            "Copy changed the saved order or settings, or shared mutable state with the source.");
     }
 
     private static void VerifyEditorLayout(ConnectionEditorForm form)

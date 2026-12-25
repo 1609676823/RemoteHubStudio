@@ -107,6 +107,6 @@ partial class ResponsiveDialogWindow
     protected AntdUI.PageHeader _header;
     private System.Windows.Forms.Panel _scrollHost;
     protected System.Windows.Forms.FlowLayoutPanel _contentFlow;
-    private AntdUI.Panel _footerPanel;
+    protected AntdUI.Panel _footerPanel;
     protected System.Windows.Forms.FlowLayoutPanel _footerFlow;
 }

@@ -31,6 +31,7 @@ public sealed partial class ConnectionEditorForm : ResponsiveDialogWindow
 
         InitializeComponent();
         L.Apply(this);
+        _toolTip.SetToolTip(_copyButton, _copyButton.AccessibleDescription);
         _toolTip.SetToolTip(_sortOrderInput, _sortOrderInput.AccessibleDescription);
         _toolTip.SetToolTip(_sortOrderLabel, _sortOrderInput.AccessibleDescription);
         RegisterDesignerLayout();
@@ -83,6 +84,9 @@ public sealed partial class ConnectionEditorForm : ResponsiveDialogWindow
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ConnectionProfile? Result { get; private set; }
+
+    /// <summary>Whether the result should be added as a separate connection. / 是否将结果作为独立副本新增。</summary>
+    internal bool IsCopy { get; private set; }
 
     /// <summary>Gets the editor usage mode. / 获取编辑器使用模式。</summary>
     [Browsable(false)]
@@ -276,7 +280,12 @@ public sealed partial class ConnectionEditorForm : ResponsiveDialogWindow
 
     private void ConfigureDialogActions()
     {
-        if (_mode == ConnectionEditorMode.QuickConnect)
+        if (_mode == ConnectionEditorMode.Edit)
+        {
+            _copyButton.Visible = true;
+            _copyButton.Click += HandleCopyClick;
+        }
+        else if (_mode == ConnectionEditorMode.QuickConnect)
         {
             _saveButton.Text = L.Get("Common.Connect");
             _saveButton.IconSvg = "ThunderboltOutlined";
@@ -585,6 +594,17 @@ public sealed partial class ConnectionEditorForm : ResponsiveDialogWindow
         {
             _executableInput.Text = dialog.FileName;
         }
+    }
+
+    private void HandleCopyClick(object? sender, EventArgs e)
+    {
+        // Copy the saved snapshot: rebuilding from controls can normalize or omit hidden options.
+        // 直接复制已保存的配置，避免从控件重建时改写或丢失隐藏选项。
+        Result = CloneProfile(_workingCopy);
+        Result.Id = Guid.NewGuid();
+        Result.Name += "copy";
+        IsCopy = true;
+        CompleteDialog(DialogResult.OK);
     }
 
     private void HandleSaveClick(object? sender, EventArgs e)

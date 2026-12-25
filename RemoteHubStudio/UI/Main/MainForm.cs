@@ -1450,6 +1450,11 @@ public sealed partial class MainForm : AntdUI.Window
             return;
         }
 
+        await AddAndSelectConnectionAsync(profile, L.Get("Main.Message.ConnectionAdded"));
+    }
+
+    private async Task AddAndSelectConnectionAsync(ConnectionProfile profile, string successMessage)
+    {
         ConnectionProfile committed = await _workspace.AddConnectionAsync(profile);
         if (!CanUpdateUi())
         {
@@ -1458,7 +1463,7 @@ public sealed partial class MainForm : AntdUI.Window
 
         RefreshConnectionTable();
         SelectConnection(committed.Id);
-        AntdUI.Message.success(this, L.Get("Main.Message.ConnectionAdded"));
+        AntdUI.Message.success(this, successMessage);
     }
 
     /// <summary>
@@ -1486,6 +1491,12 @@ public sealed partial class MainForm : AntdUI.Window
         using ConnectionEditorForm editor = new(profile, _workspace.GetGroups(), ConnectionEditorMode.Edit);
         if (editor.ShowDialog(this) == DialogResult.OK && editor.Result is ConnectionProfile result)
         {
+            if (editor.IsCopy)
+            {
+                await AddAndSelectConnectionAsync(result, L.Format("Main.Message.ConnectionCopied", result.Name));
+                return;
+            }
+
             await _workspace.UpdateConnectionAsync(result);
             if (!CanUpdateUi())
             {

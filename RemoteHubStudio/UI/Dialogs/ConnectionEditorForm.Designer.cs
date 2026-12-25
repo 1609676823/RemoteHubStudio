@@ -40,6 +40,7 @@ partial class ConnectionEditorForm
         _argumentsInput = new AntdUI.Input();
         _clientOptionsLabel = new AntdUI.Label();
         _clientOptionsInput = new AntdUI.Input();
+        _copyButton = new AntdUI.Button();
         _saveButton = new AntdUI.Button();
         _cancelButton = new AntdUI.Button();
         _rdpSection = new AntdUI.Panel();
@@ -394,6 +395,16 @@ partial class ConnectionEditorForm
         _clientOptionsInput.Radius = 8;
         _clientOptionsInput.TabIndex = 7;
         //
+        // _copyButton
+        //
+        _copyButton.IconSvg = "CopyOutlined";
+        _copyButton.Location = new Point(16, 12);
+        _copyButton.Name = "_copyButton";
+        _copyButton.Size = new Size(112, 38);
+        _copyButton.TabIndex = 1;
+        _copyButton.Text = "复制 / Copy";
+        _copyButton.Visible = false;
+        //
         // _saveButton
         //
         _saveButton.Height = 38;
@@ -446,6 +457,10 @@ partial class ConnectionEditorForm
         _contentFlow.Controls.Add(_basicsSection);
         _contentFlow.Controls.Add(_rdpSection);
         _contentFlow.Controls.Add(_advancedSection);
+        _footerPanel.Controls.Add(_copyButton);
+        _footerFlow.AutoSize = true;
+        _footerFlow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _footerFlow.Dock = DockStyle.Right;
         _footerFlow.Controls.Add(_saveButton);
         _footerFlow.Controls.Add(_cancelButton);
         _header.Text = "新增连接 / Add connection";
@@ -496,6 +511,7 @@ partial class ConnectionEditorForm
     private AntdUI.Input _argumentsInput = null!;
     private AntdUI.Label _clientOptionsLabel = null!;
     private AntdUI.Input _clientOptionsInput = null!;
+    private AntdUI.Button _copyButton = null!;
     private AntdUI.Button _saveButton = null!;
     private AntdUI.Button _cancelButton = null!;
     private AntdUI.Panel _rdpSection = null!;
