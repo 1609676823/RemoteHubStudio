@@ -33,7 +33,7 @@
     <Compile Update="UI\Dialogs\ConnectionEditors\ConnectionEndpointEditor.cs;UI\Dialogs\ConnectionEditors\*ConnectionTypeOptionsPage.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Update="UI\Controls\PasswordInput.cs;UI\Controls\ResponsiveFieldGrid.cs">
+    <Compile Update="UI\Controls\PasswordInput.cs;UI\Controls\ResponsiveFieldGrid.cs;UI\Controls\ReorderButtons.cs">
       <SubType>Component</SubType>
     </Compile>
     <Compile Update="UI\Controls\ResponsiveDialogWindow.Designer.cs;UI\Dialogs\*Form.Designer.cs;UI\Dialogs\ConnectionEditors\ConnectionEndpointEditor.Designer.cs;UI\Dialogs\ConnectionEditors\*ConnectionTypeOptionsPage.Designer.cs;UI\Main\MainForm.Designer.cs">

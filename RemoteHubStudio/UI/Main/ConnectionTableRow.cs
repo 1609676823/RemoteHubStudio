@@ -8,6 +8,9 @@ public sealed class ConnectionTableRow
     /// <summary>Gets or initializes the connection identifier. / 获取或初始化连接标识。</summary>
     public Guid Id { get; init; }
 
+    /// <summary>Identifies the favorite-first ordering boundary. / 标识收藏优先的排序边界。</summary>
+    public bool IsFavorite { get; init; }
+
     /// <summary>Gets or initializes the one-click favorite control. / 获取或初始化一键收藏控件。</summary>
     public AntdUI.CellButton? Favorite { get; init; }
 

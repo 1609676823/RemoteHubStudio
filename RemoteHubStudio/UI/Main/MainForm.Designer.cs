@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using RemoteHubStudio.UI.Controls;
 
 namespace RemoteHubStudio.UI.Main;
 
@@ -32,6 +33,7 @@ partial class MainForm
         _secondaryToolbar = new FlowLayoutPanel();
         _favoriteFilterButton = new AntdUI.Button();
         _expiringFilterButton = new AntdUI.Button();
+        _orderButtons = new ReorderButtons();
         _secondaryToolbarSpacer = new System.Windows.Forms.Panel();
         _quickButton = new AntdUI.Button();
         _statusButton = new AntdUI.Button();
@@ -211,6 +213,7 @@ partial class MainForm
         //
         _secondaryToolbar.Controls.Add(_favoriteFilterButton);
         _secondaryToolbar.Controls.Add(_expiringFilterButton);
+        _secondaryToolbar.Controls.Add(_orderButtons);
         _secondaryToolbar.Controls.Add(_secondaryToolbarSpacer);
         _secondaryToolbar.Controls.Add(_quickButton);
         _secondaryToolbar.Controls.Add(_statusButton);
@@ -260,6 +263,12 @@ partial class MainForm
         _expiringFilterButton.ToggleText = "即将到期 / Expiring";
         _expiringFilterButton.ToggleType = AntdUI.TTypeMini.Primary;
         _toolTip.SetToolTip(_expiringFilterButton, "筛选已到期及即将到期连接 / Filter expired and expiring connections");
+        //
+        // _orderButtons
+        //
+        _orderButtons.Height = 38;
+        _orderButtons.Margin = new Padding(8, 0, 8, 4);
+        _orderButtons.Name = "_orderButtons";
         //
         // _secondaryToolbarSpacer
         //

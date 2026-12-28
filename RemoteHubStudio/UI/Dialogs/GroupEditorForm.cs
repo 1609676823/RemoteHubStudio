@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Forms;
+using RemoteHubStudio.Application;
 using RemoteHubStudio.Domain;
 using RemoteHubStudio.Localization;
 using RemoteHubStudio.UI.Controls;
@@ -84,8 +85,9 @@ public sealed partial class GroupEditorForm : ResponsiveDialogWindow
             groupById[group.Id] = group;
         }
 
-        foreach (ConnectionGroup group in groupById.Values)
+        foreach (var entry in WorkspaceOrder.GroupTree(groupById.Values))
         {
+            ConnectionGroup group = entry.Group;
             if (group.Id != _workingCopy.Id && !IsDescendantOf(group, _workingCopy.Id, groupById))
             {
                 _parentSelect.Items.Add(new AntdUI.SelectItem(group.Name, group.Id));

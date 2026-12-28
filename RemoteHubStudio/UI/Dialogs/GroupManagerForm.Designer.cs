@@ -1,3 +1,5 @@
+using RemoteHubStudio.UI.Controls;
+
 namespace RemoteHubStudio.UI.Dialogs;
 
 partial class GroupManagerForm
@@ -11,6 +13,7 @@ partial class GroupManagerForm
         _addButton = new AntdUI.Button();
         _editButton = new AntdUI.Button();
         _deleteButton = new AntdUI.Button();
+        _orderButtons = new ReorderButtons();
         _closeButton = new AntdUI.Button();
         _toolbar = new FlowLayoutPanel();
         _content = new System.Windows.Forms.Panel();
@@ -55,6 +58,9 @@ partial class GroupManagerForm
         _deleteButton.Enabled = false;
         _deleteButton.Name = "deleteButton";
 
+        _orderButtons.Name = "_orderButtons";
+        _orderButtons.Margin = new Padding(10, 3, 0, 3);
+
         _closeButton.Text = "关闭 / Close";
         _closeButton.Tag = "close";
         _closeButton.Width = 108;
@@ -67,11 +73,12 @@ partial class GroupManagerForm
         _toolbar.Height = 48;
         _toolbar.Padding = new Padding(0, 4, 0, 4);
         _toolbar.FlowDirection = FlowDirection.LeftToRight;
-        _toolbar.WrapContents = false;
+        _toolbar.WrapContents = true;
         _toolbar.Name = "groupToolbar";
         _toolbar.Controls.Add(_addButton);
         _toolbar.Controls.Add(_editButton);
         _toolbar.Controls.Add(_deleteButton);
+        _toolbar.Controls.Add(_orderButtons);
 
         _content.Dock = DockStyle.Top;
         _content.Height = 430;
@@ -115,6 +122,7 @@ partial class GroupManagerForm
     private AntdUI.Button _addButton = null!;
     private AntdUI.Button _editButton = null!;
     private AntdUI.Button _deleteButton = null!;
+    private ReorderButtons _orderButtons = null!;
     private AntdUI.Button _closeButton = null!;
     private FlowLayoutPanel _toolbar = null!;
     private System.Windows.Forms.Panel _content = null!;

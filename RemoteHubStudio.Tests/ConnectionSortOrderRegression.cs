@@ -17,6 +17,62 @@ internal static class ConnectionSortOrderRegression
         await TestLegacyJsonAsync(scope.Path);
         await TestLegacyCsvAsync(scope.Path);
         await TestPersistenceAndTransfersAsync(scope.Path);
+        await TestMovePersistenceAsync(scope.Path);
+    }
+
+    private static async Task TestMovePersistenceAsync(string directory)
+    {
+        AppDataPaths paths = new(System.IO.Path.Combine(directory, "moves"));
+        var repository = CreateRepository(paths);
+        ConnectionGroup parent = new() { Name = "Parent", SortOrder = 42 };
+        ConnectionGroup left = new() { Name = "Same", ParentId = parent.Id, SortOrder = int.MinValue };
+        ConnectionGroup right = new() { Name = "Same", ParentId = parent.Id, SortOrder = int.MinValue };
+        ConnectionGroup leaf = new() { Name = "Leaf", ParentId = right.Id, SortOrder = -5 };
+        ConnectionProfile first = new() { Name = "Same", Host = "one.invalid", GroupId = left.Id, SortOrder = int.MaxValue };
+        ConnectionProfile last = new() { Name = "Same", Host = "two.invalid", GroupId = right.Id, SortOrder = int.MaxValue };
+        ConnectionProfile hidden = new() { Name = "Hidden", Host = "hidden.invalid", SortOrder = int.MaxValue };
+        ConnectionProfile favorite = new() { Name = "Favorite", Host = "star.invalid", IsFavorite = true };
+        await repository.SaveAsync(new AppDataDocument
+        {
+            Groups = [left, parent, right, leaf],
+            Connections = [first, hidden, last, favorite]
+        });
+
+        WorkspaceService workspace = new(repository);
+        await workspace.InitializeAsync();
+        List<WorkspaceChangeKind> changes = [];
+        workspace.Changed += (_, change) => changes.Add(change.Kind);
+        Guid[] visible = [favorite.Id, first.Id, last.Id];
+        Assert(!await workspace.MoveGroupAsync(parent.Id, OrderMove.Down) &&
+               !await workspace.MoveGroupAsync(Guid.NewGuid(), OrderMove.ToTop) &&
+               !await workspace.MoveConnectionAsync(hidden.Id, visible, OrderMove.Up) &&
+               !await workspace.MoveConnectionAsync(first.Id, visible, OrderMove.Up) &&
+               !await workspace.MoveConnectionAsync(favorite.Id, visible, OrderMove.ToBottom) && changes.Count == 0,
+            "An out-of-scope or boundary move was committed.");
+        Assert(await workspace.MoveGroupAsync(right.Id, OrderMove.ToTop) &&
+               await workspace.MoveConnectionAsync(first.Id, visible, OrderMove.ToBottom) &&
+               changes.SequenceEqual([WorkspaceChangeKind.GroupOrderChanged, WorkspaceChangeKind.ConnectionOrderChanged]),
+            "Expected one change notification per move.");
+
+        WorkspaceService reopened = new(CreateRepository(paths));
+        await reopened.InitializeAsync();
+        Assert(WorkspaceOrder.GroupTree(reopened.GetGroups()).Select(entry => entry.Group.Id)
+                .SequenceEqual([parent.Id, right.Id, leaf.Id, left.Id]) &&
+               reopened.GetGroup(parent.Id)!.SortOrder == 42 && reopened.GetGroup(leaf.Id)!.SortOrder == -5,
+            "Moving tied groups changed another level or lost the subtree on reload.");
+        Assert(WorkspaceOrder.Connections(reopened.GetConnections()).Where(p => visible.Contains(p.Id))
+                .Select(p => p.Id).SequenceEqual([favorite.Id, last.Id, first.Id]) &&
+               reopened.GetConnection(first.Id)!.GroupId == left.Id && reopened.GetConnection(last.Id)!.GroupId == right.Id &&
+               reopened.GetConnection(hidden.Id)!.SortOrder == hidden.SortOrder &&
+               reopened.GetConnection(hidden.Id)!.UpdatedAtUtc == hidden.UpdatedAtUtc &&
+               reopened.GetConnection(favorite.Id)!.IsFavorite && reopened.GetConnection(favorite.Id)!.SortOrder == 0,
+            "Moving tied connections crossed a boundary or failed to survive reload.");
+        int[] slots = [-40, 5, 8, 29];
+        var numbered = slots.Select(order => new ConnectionGroup { Name = "Item", SortOrder = order }).ToList();
+        Assert(WorkspaceOrder.Move(numbered, numbered[2], OrderMove.ToTop, g => g.SortOrder, (g, value) => g.SortOrder = value) &&
+               numbered.Select(g => g.SortOrder).SequenceEqual([5, 8, -40, 29]),
+            "Moving a numbered item should preserve existing rank slots and unaffected rows.");
+        Console.WriteLine("WORKSPACE_MOVES_OK (JSON reload, manual ranks, duplicate names, Int32 limits, subtree, hidden rows, favorites and no-ops)");
     }
 
     /// <summary>Loads old raw documents and envelopes without ordering while retaining their other values. / 加载没有排序字段的旧文档与信封，并保留其他数据。</summary>

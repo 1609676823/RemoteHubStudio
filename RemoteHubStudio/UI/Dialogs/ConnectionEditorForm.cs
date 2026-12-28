@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using System.Windows.Forms;
+using RemoteHubStudio.Application;
 using RemoteHubStudio.Domain;
 using RemoteHubStudio.Localization;
 using RemoteHubStudio.UI.Controls;
@@ -242,9 +243,9 @@ public sealed partial class ConnectionEditorForm : ResponsiveDialogWindow
             return;
         }
 
-        foreach (ConnectionGroup group in groups)
+        foreach (var entry in WorkspaceOrder.GroupTree(groups))
         {
-            _groupSelect.Items.Add(new AntdUI.SelectItem(group.Name, group.Id));
+            _groupSelect.Items.Add(new AntdUI.SelectItem(entry.Group.Name, entry.Group.Id));
         }
     }
 
@@ -598,11 +599,14 @@ public sealed partial class ConnectionEditorForm : ResponsiveDialogWindow
 
     private void HandleCopyClick(object? sender, EventArgs e)
     {
-        // Copy the saved snapshot: rebuilding from controls can normalize or omit hidden options.
-        // 直接复制已保存的配置，避免从控件重建时改写或丢失隐藏选项。
-        Result = CloneProfile(_workingCopy);
-        Result.Id = Guid.NewGuid();
-        Result.Name += "copy";
+        if (!TryCreateResult(out ConnectionProfile? profile) || profile is null)
+        {
+            return;
+        }
+
+        profile.Id = Guid.NewGuid();
+        profile.Name += "copy";
+        Result = profile;
         IsCopy = true;
         CompleteDialog(DialogResult.OK);
     }

@@ -24,8 +24,11 @@ public sealed partial class GroupManagerForm : ResponsiveDialogWindow
     {
         InitializeComponent();
         L.Apply(this);
+        _orderButtons.SetScope(L.Get("Order.GroupScope"));
+        _toolbar.ClientSizeChanged += HandleToolbarSizeChanged;
         ConfigureTableColumns();
         RegisterDesignerLayout();
+        FitOrderButtons();
     }
 
     /// <summary>
@@ -74,8 +77,23 @@ public sealed partial class GroupManagerForm : ResponsiveDialogWindow
         _addButton.Click += HandleCommandClick;
         _editButton.Click += HandleCommandClick;
         _deleteButton.Click += HandleCommandClick;
+        _orderButtons.MoveRequested += HandleMoveRequested;
         _closeButton.Click += HandleCommandClick;
         FormClosing += HandleFormClosing;
+    }
+
+    private void HandleToolbarSizeChanged(object? sender, EventArgs e) => FitOrderButtons();
+
+    private void FitOrderButtons()
+    {
+        int commandsWidth = _addButton.Width + _addButton.Margin.Horizontal
+            + _editButton.Width + _editButton.Margin.Horizontal
+            + _deleteButton.Width + _deleteButton.Margin.Horizontal;
+        _orderButtons.FitToWidth(_toolbar.ClientSize.Width - _toolbar.Padding.Horizontal
+            - commandsWidth - _orderButtons.Margin.Horizontal);
+        // Measure after switching to icons, so shrinking does not leave an empty second row.
+        // / 在切换图标模式后再测量，避免缩小时留下空白的第二行。
+        _toolbar.Height = _toolbar.GetPreferredSize(new Size(_toolbar.ClientSize.Width, 0)).Height;
     }
 
     /// <summary>
@@ -86,18 +104,19 @@ public sealed partial class GroupManagerForm : ResponsiveDialogWindow
         Guid? selectedId = preferredSelection ?? GetSelectedGroupId();
         IReadOnlyList<ConnectionGroup> groups = _workspace.GetGroups();
         Dictionary<Guid, string> names = groups.ToDictionary(group => group.Id, group => group.Name);
-        GroupRow[] rows = groups
-            .OrderBy(group => group.SortOrder)
-            .ThenBy(group => group.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(group => new GroupRow
+        GroupRow[] rows = WorkspaceOrder.GroupTree(groups)
+            .Select(entry => new GroupRow
             {
-                Id = group.Id,
-                Name = group.Name,
-                Parent = group.ParentId is Guid parentId
+                Id = entry.Group.Id,
+                Name = entry.Depth == 0 ? entry.Group.Name
+                    : new string('\u3000', Math.Min(entry.Depth, 4)) + "↳ " + entry.Group.Name,
+                Parent = entry.Group.ParentId is Guid parentId
                     ? names.GetValueOrDefault(parentId, "—")
                     : L.Get("Common.TopLevel"),
-                Color = group.Color,
-                SortOrder = group.SortOrder.ToString()
+                Color = entry.Group.Color,
+                SortOrder = entry.Group.SortOrder.ToString(),
+                CanMoveUp = entry.CanMoveUp,
+                CanMoveDown = entry.CanMoveDown
             })
             .ToArray();
         _rowOrder = rows.Select(row => row.Id).ToList();
@@ -112,6 +131,7 @@ public sealed partial class GroupManagerForm : ResponsiveDialogWindow
             if (selectedRow is not null)
             {
                 _table.SetSelected(selectedRow, false);
+                _table.ScrollLine(selectedRow, false);
             }
         }
         finally
@@ -139,12 +159,28 @@ public sealed partial class GroupManagerForm : ResponsiveDialogWindow
     /// </summary>
     private void UpdateActionState()
     {
-        bool hasSelection = GetSelectedGroupId().HasValue;
+        Guid? selectedId = GetSelectedGroupId();
+        GroupRow? selected = selectedId.HasValue && _table.DataSource is GroupRow[] rows
+            ? rows.FirstOrDefault(row => row.Id == selectedId) : null;
         _table.Enabled = !_operationInProgress;
         _addButton.Enabled = !_operationInProgress;
-        _editButton.Enabled = !_operationInProgress && hasSelection;
-        _deleteButton.Enabled = !_operationInProgress && hasSelection;
+        _editButton.Enabled = !_operationInProgress && selected is not null;
+        _deleteButton.Enabled = !_operationInProgress && selected is not null;
+        _orderButtons.SetAvailability(!_operationInProgress && selected?.CanMoveUp == true,
+            !_operationInProgress && selected?.CanMoveDown == true);
         _closeButton.Enabled = !_operationInProgress;
+    }
+
+    private async void HandleMoveRequested(OrderMove move)
+    {
+        if (GetSelectedGroupId() is not Guid id) return;
+        await ExecuteManagedOperationAsync(async () =>
+        {
+            if (await _workspace.MoveGroupAsync(id, move) && CanUpdateUi())
+            {
+                RefreshRows(id);
+            }
+        });
     }
 
     /// <summary>
@@ -392,5 +428,8 @@ public sealed partial class GroupManagerForm : ResponsiveDialogWindow
 
         /// <summary>Gets or initializes the sort order text. / 获取或初始化排序文本。</summary>
         public string SortOrder { get; init; } = string.Empty;
+
+        public bool CanMoveUp { get; init; }
+        public bool CanMoveDown { get; init; }
     }
 }

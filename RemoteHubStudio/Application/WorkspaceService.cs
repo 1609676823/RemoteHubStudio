@@ -279,6 +279,63 @@ public sealed class WorkspaceService
         return deletedCount;
     }
 
+    /// <summary>Move within the rows visible at click time, without changing favorite status.
+    /// / 在点击时可见且收藏状态相同的连接中移动，不改变收藏状态。</summary>
+    internal Task<bool> MoveConnectionAsync(
+        Guid id, IEnumerable<Guid> visibleIds, OrderMove move, CancellationToken cancellationToken = default)
+    {
+        HashSet<Guid> visible = visibleIds.ToHashSet();
+        return CommitMoveAsync(id, WorkspaceChangeKind.ConnectionOrderChanged, candidate =>
+        {
+            ConnectionProfile? selected = candidate.Connections.Find(profile => profile.Id == id);
+            if (selected is null || !visible.Contains(id)) return false;
+
+            var peers = candidate.Connections.Where(profile =>
+                visible.Contains(profile.Id) && profile.IsFavorite == selected.IsFavorite);
+            DateTime now = GetUtcNow();
+            return WorkspaceOrder.Move(WorkspaceOrder.Connections(peers), selected, move,
+                profile => profile.SortOrder, (profile, order) =>
+                {
+                    profile.SortOrder = order;
+                    profile.UpdatedAtUtc = now;
+                });
+        }, cancellationToken);
+    }
+
+    /// <summary>Move a group within its parent; descendants stay attached. / 仅在同级移动分组，保留子树归属。</summary>
+    internal Task<bool> MoveGroupAsync(Guid id, OrderMove move, CancellationToken cancellationToken = default)
+    {
+        return CommitMoveAsync(id, WorkspaceChangeKind.GroupOrderChanged, candidate =>
+        {
+            ConnectionGroup? selected = candidate.Groups.Find(group => group.Id == id);
+            if (selected is null) return false;
+
+            var peers = candidate.Groups.Where(group => group.ParentId == selected.ParentId);
+            return WorkspaceOrder.Move(WorkspaceOrder.Siblings(peers), selected, move,
+                group => group.SortOrder, (group, order) => group.SortOrder = order);
+        }, cancellationToken);
+    }
+
+    /// <summary>Persist all affected sort keys together, then notify once. / 一次性保存受影响的排序号，成功后只通知一次。</summary>
+    private async Task<bool> CommitMoveAsync(
+        Guid id, WorkspaceChangeKind kind, Func<AppDataDocument, bool> move, CancellationToken cancellationToken)
+    {
+        await _operationGate.WaitAsync(cancellationToken);
+        try
+        {
+            AppDataDocument candidate = CreateCandidate();
+            if (!move(candidate)) return false;
+            await CommitCandidateAsync(candidate, cancellationToken);
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+
+        RaiseChanged(new WorkspaceChangedEventArgs(kind, id));
+        return true;
+    }
+
     /// <summary>
     /// Returns detached copies of all nested groups. / 返回全部嵌套分类的独立副本。
     /// </summary>

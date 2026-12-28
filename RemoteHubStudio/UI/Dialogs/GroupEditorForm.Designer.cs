@@ -175,8 +175,9 @@ partial class GroupEditorForm
         _sortOrderInput.DecimalPlaces = 0;
         _sortOrderInput.Dock = DockStyle.Fill;
         _sortOrderInput.Margin = new Padding(4, 5, 10, 5);
-        _sortOrderInput.Maximum = 100000;
-        _sortOrderInput.Minimum = -100000;
+        _sortOrderInput.Maximum = int.MaxValue;
+        _sortOrderInput.Minimum = int.MinValue;
+        _sortOrderInput.WheelModifyEnabled = false;
         _sortOrderInput.Name = "_sortOrderInput";
         _sortOrderInput.Radius = 8;
         _sortOrderInput.ShowControl = true;

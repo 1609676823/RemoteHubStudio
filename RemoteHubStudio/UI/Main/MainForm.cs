@@ -12,6 +12,7 @@ using RemoteHubStudio.Infrastructure.Launch;
 using RemoteHubStudio.Infrastructure.Monitoring;
 using RemoteHubStudio.Infrastructure.Persistence;
 using RemoteHubStudio.Localization;
+using RemoteHubStudio.UI.Controls;
 using RemoteHubStudio.UI.Dialogs;
 using RemoteHubStudio.UI.Theme;
 using RemoteHubStudio.UI.Branding;
@@ -50,6 +51,7 @@ public sealed partial class MainForm : AntdUI.Window
     private AntdUI.Select _typeFilter = null!;
     private AntdUI.Button _favoriteFilterButton = null!;
     private AntdUI.Button _expiringFilterButton = null!;
+    private ReorderButtons _orderButtons = null!;
     private AntdUI.Button _addButton = null!;
     private AntdUI.Button _quickButton = null!;
     private AntdUI.Button _connectButton = null!;
@@ -184,6 +186,7 @@ public sealed partial class MainForm : AntdUI.Window
         _toolTip.SetToolTip(_minimizeToTrayButton, L.Get("Main.ToolTip.MinimizeToTray"));
         _toolTip.SetToolTip(_favoriteFilterButton, L.Get("Main.ToolTip.Favorites"));
         _toolTip.SetToolTip(_expiringFilterButton, L.Get("Main.ToolTip.Expiring"));
+        _orderButtons.SetScope(L.Get("Order.ConnectionScope"));
         _toolTip.SetToolTip(_stopConnectionButton, L.Get("Main.ToolTip.StopConnection"));
     }
 
@@ -280,6 +283,7 @@ public sealed partial class MainForm : AntdUI.Window
         _connectionTable.CellDoubleClick += HandleConnectionCellDoubleClick;
         _favoriteFilterButton.Click += HandleToolbarClick;
         _expiringFilterButton.Click += HandleToolbarClick;
+        _orderButtons.MoveRequested += HandleMoveRequested;
         _addButton.Click += HandleToolbarClick;
         _quickButton.Click += HandleToolbarClick;
         _connectButton.Click += HandleToolbarClick;
@@ -305,16 +309,38 @@ public sealed partial class MainForm : AntdUI.Window
     /// </summary>
     private void RebuildNavigation()
     {
+        Dictionary<string, bool> expansion = [];
+        void RememberExpansion(AntdUI.MenuItem item)
+        {
+            if (item.Sub.Count == 0) return;
+            if (item.ID is string id) expansion[id] = item.Expand;
+            foreach (AntdUI.MenuItem child in item.Sub) RememberExpansion(child);
+        }
+
+        foreach (AntdUI.MenuItem item in _navigation.Items) RememberExpansion(item);
         _navigation.Items.Clear();
         _navigation.Items.Add(CreateNavigationItem(L.Get("Main.Navigation.AllConnections"), AllView, "AppstoreOutlined"));
 
         AntdUI.MenuItem groupsRoot = CreateNavigationItem(L.Get("Main.Navigation.Groups"), "groups-root", "FolderOutlined");
-        IReadOnlyList<ConnectionGroup> groups = _workspace.GetGroups();
-        IReadOnlyDictionary<Guid, List<ConnectionGroup>> childrenByParent = BuildGroupChildrenLookup(groups);
-        AddGroupNavigationItems(groupsRoot, null, childrenByParent, []);
+        Dictionary<Guid, AntdUI.MenuItem> parents = new() { [Guid.Empty] = groupsRoot };
+        foreach (var entry in WorkspaceOrder.GroupTree(_workspace.GetGroups()))
+        {
+            ConnectionGroup group = entry.Group;
+            var item = CreateNavigationItem(group.Name, GroupViewPrefix + group.Id.ToString("D"), "FolderOutlined");
+            parents[group.ParentId ?? Guid.Empty].Sub.Add(item);
+            parents[group.Id] = item;
+        }
+
         if (groupsRoot.Sub.Count > 0)
         {
             _navigation.Items.Add(groupsRoot);
+            foreach (AntdUI.MenuItem item in parents.Values)
+            {
+                if (item.ID is string id && expansion.TryGetValue(id, out bool expanded))
+                {
+                    item.Expand = expanded;
+                }
+            }
         }
     }
 
@@ -328,73 +354,6 @@ public sealed partial class MainForm : AntdUI.Window
     private AntdUI.MenuItem CreateNavigationItem(string text, string id, string iconSvg)
     {
         return new AntdUI.MenuItem(text, iconSvg) { ID = id, Select = string.Equals(_activeView, id, StringComparison.Ordinal) };
-    }
-
-    /// <summary>
-    /// Recursively appends group items while guarding against corrupt cycles. / 递归追加分组项，同时防止损坏数据形成循环。
-    /// </summary>
-    /// <param name="parentItem">Parent menu item. / 父菜单项。</param>
-    /// <param name="parentId">Parent group identifier. / 父分组标识。</param>
-    /// <param name="childrenByParent">Groups indexed by parent identifier. / 按父分类标识索引的分类。</param>
-    /// <param name="visited">Cycle guard. / 循环保护集合。</param>
-    private void AddGroupNavigationItems(
-        AntdUI.MenuItem parentItem,
-        Guid? parentId,
-        IReadOnlyDictionary<Guid, List<ConnectionGroup>> childrenByParent,
-        HashSet<Guid> visited)
-    {
-        if (!childrenByParent.TryGetValue(parentId ?? Guid.Empty, out List<ConnectionGroup>? children))
-        {
-            return;
-        }
-
-        foreach (ConnectionGroup group in children)
-        {
-            if (!visited.Add(group.Id))
-            {
-                continue;
-            }
-
-            string id = GroupViewPrefix + group.Id.ToString("D");
-            AntdUI.MenuItem item = CreateNavigationItem(group.Name, id, "FolderOutlined");
-            AddGroupNavigationItems(item, group.Id, childrenByParent, visited);
-            parentItem.Sub.Add(item);
-        }
-    }
-
-    /// <summary>
-    /// Builds and sorts a linear-time parent-to-children index for navigation and filtering. / 为导航与筛选构建并排序线性时间的父分类到子分类索引。
-    /// </summary>
-    /// <param name="groups">Complete validated group collection. / 完整且已经验证的分类集合。</param>
-    /// <returns>Child lists keyed by parent identifier; an empty identifier represents roots. / 按父标识索引的子分类列表；空标识表示根分类。</returns>
-    private static IReadOnlyDictionary<Guid, List<ConnectionGroup>> BuildGroupChildrenLookup(
-        IReadOnlyList<ConnectionGroup> groups)
-    {
-        Dictionary<Guid, List<ConnectionGroup>> childrenByParent = new(groups.Count);
-        foreach (ConnectionGroup group in groups)
-        {
-            Guid parentKey = group.ParentId ?? Guid.Empty;
-            if (!childrenByParent.TryGetValue(parentKey, out List<ConnectionGroup>? children))
-            {
-                children = [];
-                childrenByParent.Add(parentKey, children);
-            }
-
-            children.Add(group);
-        }
-
-        foreach (List<ConnectionGroup> children in childrenByParent.Values)
-        {
-            children.Sort(static (left, right) =>
-            {
-                int sortOrderComparison = left.SortOrder.CompareTo(right.SortOrder);
-                return sortOrderComparison != 0
-                    ? sortOrderComparison
-                    : StringComparer.CurrentCultureIgnoreCase.Compare(left.Name, right.Name);
-            });
-        }
-
-        return childrenByParent;
     }
 
     /// <summary>
@@ -422,10 +381,7 @@ public sealed partial class MainForm : AntdUI.Window
             filtered = filtered.Where(profile => MatchesSearch(profile, query, groupLookup));
         }
 
-        _visibleRows = filtered
-            .OrderByDescending(profile => profile.IsFavorite)
-            .ThenBy(profile => profile.SortOrder)
-            .ThenBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase)
+        _visibleRows = WorkspaceOrder.Connections(filtered)
             .Select(profile => CreateTableRow(profile, groupLookup, settings))
             .ToList();
         _visibleConnectionOrder = _visibleRows.Select(row => row.Id).ToList();
@@ -515,18 +471,13 @@ public sealed partial class MainForm : AntdUI.Window
         }
 
         HashSet<Guid> result = [selectedGroupId];
-        IReadOnlyDictionary<Guid, List<ConnectionGroup>> childrenByParent = BuildGroupChildrenLookup(groups);
+        var childrenByParent = groups.ToLookup(group => group.ParentId);
         Queue<Guid> pending = new();
         pending.Enqueue(selectedGroupId);
         while (pending.Count > 0)
         {
             Guid parentId = pending.Dequeue();
-            if (!childrenByParent.TryGetValue(parentId, out List<ConnectionGroup>? children))
-            {
-                continue;
-            }
-
-            foreach (ConnectionGroup child in children)
+            foreach (ConnectionGroup child in childrenByParent[parentId])
             {
                 if (result.Add(child.Id))
                 {
@@ -603,6 +554,7 @@ public sealed partial class MainForm : AntdUI.Window
         return new ConnectionTableRow
         {
             Id = profile.Id,
+            IsFavorite = profile.IsFavorite,
             Favorite = CreateFavoriteButton(profile),
             Name = profile.Name,
             Type = profile.Type.ToDisplayName(),
@@ -731,9 +683,14 @@ public sealed partial class MainForm : AntdUI.Window
     /// </summary>
     private void UpdateActionState()
     {
-        int selectedCount = GetSelectedConnectionIds().Count;
+        IReadOnlyList<Guid> selectedIds = GetSelectedConnectionIds();
+        int selectedCount = selectedIds.Count;
         bool hasSelection = selectedCount > 0;
         bool canConnect = !_primaryOperationInFlight && selectedCount == 1;
+        int index = canConnect ? _visibleConnectionOrder.IndexOf(selectedIds[0]) : -1;
+        _orderButtons.SetAvailability(
+            index > 0 && _visibleRows[index - 1].IsFavorite == _visibleRows[index].IsFavorite,
+            index >= 0 && index + 1 < _visibleRows.Count && _visibleRows[index + 1].IsFavorite == _visibleRows[index].IsFavorite);
         _connectButton.Enabled = canConnect;
         _stopConnectionButton.Enabled = _launchCancellation is { IsCancellationRequested: false };
         _editButton.Enabled = !_primaryOperationInFlight && selectedCount == 1;
@@ -812,7 +769,7 @@ public sealed partial class MainForm : AntdUI.Window
         ApplyToolbarOverflowMode(layoutPlan.UseToolbarOverflow);
         RestorePrimaryToolbarOrder();
         UpdateToolbarSpacer(_toolbar, _toolbarSpacer, toolbarAvailableWidth);
-        UpdateToolbarSpacer(_secondaryToolbar, _secondaryToolbarSpacer, toolbarAvailableWidth);
+        UpdateToolbarSpacer(_secondaryToolbar, _secondaryToolbarSpacer, toolbarAvailableWidth, _orderButtons);
         int measuredToolbarHeight = MainResponsiveLayoutLogic.CalculateWrappedHeight(
             Math.Max(1, toolbarAvailableWidth - _toolbar.Padding.Horizontal),
             _toolbar.Padding.Vertical,
@@ -908,16 +865,18 @@ public sealed partial class MainForm : AntdUI.Window
     /// <param name="toolbar">Toolbar row receiving the flexible gap. / 使用弹性间距的工具栏行。</param>
     /// <param name="spacer">Flexible spacer in that row. / 该行中的弹性间距。</param>
     /// <param name="toolbarAvailableWidth">Physical toolbar width inside the content padding. / 内容内边距中的工具栏物理宽度。</param>
+    /// <param name="moves">Optional command group that can collapse to icons. / 可缩为图标的移动按钮组。</param>
     private void UpdateToolbarSpacer(
         FlowLayoutPanel toolbar,
         Control spacer,
-        int toolbarAvailableWidth)
+        int toolbarAvailableWidth,
+        ReorderButtons? moves = null)
     {
         spacer.Width = 0;
         int occupiedWidth = toolbar.Padding.Horizontal;
         foreach (Control control in toolbar.Controls)
         {
-            if (!control.Visible || ReferenceEquals(control, spacer))
+            if (!control.Visible || ReferenceEquals(control, spacer) || ReferenceEquals(control, moves))
             {
                 continue;
             }
@@ -928,7 +887,14 @@ public sealed partial class MainForm : AntdUI.Window
             occupiedWidth += Math.Max(1, contentSize.Width) + control.Margin.Horizontal;
         }
 
-        spacer.Width = Math.Max(0, toolbarAvailableWidth - occupiedWidth - ScaleLogical(4));
+        int remaining = toolbarAvailableWidth - occupiedWidth - ScaleLogical(4);
+        if (moves is not null)
+        {
+            remaining -= moves.Margin.Horizontal;
+            moves.FitToWidth(remaining);
+            remaining -= moves.Width;
+        }
+        spacer.Width = Math.Max(0, remaining);
     }
 
     /// <summary>
@@ -1207,6 +1173,14 @@ public sealed partial class MainForm : AntdUI.Window
         UpdateActionState();
     }
 
+    private async void HandleMoveRequested(OrderMove move)
+    {
+        if (GetSelectedConnectionIds() is not [Guid id]) return;
+        await RunPrimaryOperationAsync(
+            () => _workspace.MoveConnectionAsync(id, _visibleConnectionIds, move),
+            L.Get("Error.OperationFailed"));
+    }
+
     /// <summary>
     /// Persists a star-button change without requiring the connection editor. / 无需打开连接编辑器即可持久化星标更改。
     /// </summary>
@@ -1409,6 +1383,7 @@ public sealed partial class MainForm : AntdUI.Window
         _settingsButton.Enabled = enabled;
         _favoriteFilterButton.Enabled = enabled;
         _expiringFilterButton.Enabled = enabled;
+        _orderButtons.Enabled = enabled;
         _groupsButton.Enabled = enabled;
         _moreButton.Enabled = enabled;
         _toolbarOverflowMenu.Enabled = enabled;
@@ -2197,8 +2172,16 @@ public sealed partial class MainForm : AntdUI.Window
             _activeView = AllView;
         }
 
-        RebuildNavigation();
+        if (change.Kind != WorkspaceChangeKind.ConnectionOrderChanged)
+        {
+            RebuildNavigation();
+        }
         RefreshConnectionTable();
+        if (change.Kind == WorkspaceChangeKind.ConnectionOrderChanged &&
+            change.EntityId is Guid id && _visibleRows.Find(row => row.Id == id) is { } moved)
+        {
+            _connectionTable.ScrollLine(moved, false);
+        }
     }
 
     /// <summary>

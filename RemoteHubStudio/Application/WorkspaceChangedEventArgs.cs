@@ -15,7 +15,13 @@ public enum WorkspaceChangeKind
     SettingsUpdated,
 
     /// <summary>Indicates one atomic imported-workspace merge. / 表示一次原子导入工作区合并。</summary>
-    WorkspaceImported
+    WorkspaceImported,
+
+    /// <summary>Changed display order within a visible favorite tier. / 同一收藏状态的可见连接顺序已更改。</summary>
+    ConnectionOrderChanged,
+
+    /// <summary>Changed sibling group display order. / 同级分组顺序已更改。</summary>
+    GroupOrderChanged
 }
 
 /// <summary>
